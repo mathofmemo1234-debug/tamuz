@@ -11,12 +11,8 @@ import {
   doc,
   deleteDoc
 } from 'firebase/firestore';
-import {
-  uploadFileToFirestore,
-  downloadFile,
-  readFileAsDataUrl,
-  createImageThumbnail
-} from '../utils/fileStorageService';
+import { downloadFile } from '../utils/fileStorageService';
+import EvidenceMediaPicker from '../components/EvidenceMediaPicker';
 
 import {
   Award,
@@ -26,7 +22,6 @@ import {
   CheckCircle2,
   Clock,
   FileText,
-  Upload,
   Save,
   Trash2,
   Printer,
@@ -109,7 +104,6 @@ export default function SchoolExcellenceDashboard({
   const [saveSuccessMsg, setSaveSuccessMsg] = useState('');
   const [isSavingFirestore, setIsSavingFirestore] = useState(false);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
 
   const schoolId = overrideSchoolId || userData?.schoolId || 'default_school_1';
   const effectiveSchoolName =
@@ -422,85 +416,6 @@ export default function SchoolExcellenceDashboard({
       }
     }
     return null;
-  };
-
-  // Multi-file upload handler (images, PDFs, Office docs — unlimited per evidence)
-  const handleFilesChange = async (e) => {
-    const selectedFiles = Array.from(e.target.files || []);
-    if (selectedFiles.length === 0) return;
-
-    for (const f of selectedFiles) {
-      if (f.size > 25 * 1024 * 1024) {
-        alert(`الملف "${f.name}" أكبر من 25 ميجابايت.`);
-        e.target.value = '';
-        return;
-      }
-    }
-
-    setIsUploadingFile(true);
-    setUploadProgress(5);
-
-    try {
-      const uploadedBatch = [];
-      for (let idx = 0; idx < selectedFiles.length; idx++) {
-        const file = selectedFiles[idx];
-        const isImg = file.type.startsWith('image/');
-        const basePct = Math.round((idx / selectedFiles.length) * 100);
-
-        const result = await uploadFileToFirestore(file, {
-          category: 'excellence',
-          onProgress: (p) => {
-            const overall = Math.min(99, basePct + Math.round(p / selectedFiles.length));
-            setUploadProgress(overall);
-          },
-          metadata: {
-            indicatorId: selectedIndicator?.id,
-            schoolId
-          }
-        });
-
-        let previewData = '';
-        if (isImg) {
-          if (result.dataUrl && result.dataUrl.length < 180000) {
-            previewData = result.dataUrl;
-          } else {
-            const rawUrl = result.dataUrl || (await readFileAsDataUrl(file));
-            previewData = await createImageThumbnail(rawUrl, 960, 0.78);
-          }
-        }
-
-        uploadedBatch.push({
-          id: result.fileId || `f_${Date.now()}_${idx}`,
-          fileName: file.name,
-          fileUrl: result.url,
-          fileData: previewData,
-          fileType: isImg
-            ? 'image'
-            : file.name.toLowerCase().endsWith('.pdf')
-              ? 'pdf'
-              : 'document'
-        });
-      }
-
-      setFormData((prev) => ({
-        ...prev,
-        files: [...(prev.files || []), ...uploadedBatch]
-      }));
-    } catch (err) {
-      console.error('Evidence file upload error:', err);
-      alert('حدث خطأ أثناء رفع المرفقات: ' + (err.message || ''));
-    } finally {
-      setIsUploadingFile(false);
-      setUploadProgress(0);
-      e.target.value = '';
-    }
-  };
-
-  const removeDraftFile = (fileId) => {
-    setFormData((prev) => ({
-      ...prev,
-      files: (prev.files || []).filter((f) => f.id !== fileId)
-    }));
   };
 
   const syncSummaryDoc = async (indId, itemsCountAfter, latestData = {}) => {
@@ -1529,9 +1444,9 @@ export default function SchoolExcellenceDashboard({
                             >
                               {imageFiles.map((f, fIdx) => (
                                 <div key={f.id || fIdx} style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden', background: '#f8fafc', display: 'flex', flexDirection: 'column' }}>
-                                  {f.fileData ? (
+                                  {(f.fileData || f.fileUrl) ? (
                                     <img
-                                      src={f.fileData}
+                                      src={f.fileData || f.fileUrl}
                                       alt={f.fileName}
                                       style={{ width: '100%', height: '140px', objectFit: 'cover', display: 'block' }}
                                     />
@@ -1709,61 +1624,20 @@ export default function SchoolExcellenceDashboard({
                     </div>
                   </div>
 
-                  {/* Multi-File Upload Box */}
+                  {/* Multi-File Upload & Image Insertion Box */}
                   <div className="form-group" style={{ marginBottom: 0 }}>
-                    <label>إرفاق صور ومستندات الشاهد (يمكنك اختيار أكثر من صورة أو ملف دفعة واحدة)</label>
-                    <div style={{ background: '#fff', border: '2px dashed rgba(99, 178, 198, 0.45)', padding: '16px', borderRadius: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                        <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
-                          <Upload size={16} />
-                          <span>اختيار صور أو ملفات (متعدد)</span>
-                          <input
-                            type="file"
-                            multiple
-                            onChange={handleFilesChange}
-                            accept="image/*,application/pdf,.doc,.docx,.ppt,.pptx"
-                            style={{ display: 'none' }}
-                          />
-                        </label>
-
-                        {isUploadingFile ? (
-                          <span style={{ color: 'var(--color-primary-dark)', fontWeight: 'bold', fontSize: '0.86rem' }}>
-                            جاري رفع المرفقات ومزامنتها... {uploadProgress}%
-                          </span>
-                        ) : (
-                          <span style={{ fontSize: '0.82rem', color: '#64748b' }}>
-                            متاح رفع عدد غير محدود من الصور وملفات PDF والمستندات (حتى 25 ميجابايت للملف)
-                          </span>
-                        )}
-                      </div>
-
-                      {formData.files && formData.files.length > 0 && (
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '10px' }}>
-                          {formData.files.map((f, fIdx) => (
-                            <div key={f.id || fIdx} style={{ border: '1px solid #cbd5e1', borderRadius: '10px', padding: '8px', background: '#f8fafc', position: 'relative', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                              <button
-                                type="button"
-                                onClick={() => removeDraftFile(f.id)}
-                                title="إزالة المرفق"
-                                style={{ position: 'absolute', top: '4px', left: '4px', background: 'rgba(220, 38, 38, 0.9)', color: '#fff', border: 'none', borderRadius: '50%', width: '22px', height: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}
-                              >
-                                <X size={13} />
-                              </button>
-                              {f.fileType === 'image' && f.fileData ? (
-                                <img src={f.fileData} alt={f.fileName} style={{ width: '100%', height: '90px', objectFit: 'cover', borderRadius: '6px' }} />
-                              ) : (
-                                <div style={{ height: '70px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-primary-dark)' }}>
-                                  <FileText size={28} />
-                                </div>
-                              )}
-                              <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#334155', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                                {f.fileName}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
+                    <label>إدراج صور ورفع ملفات الشاهد (رفع من الجهاز أو لصق مباشر أو رابط صورة)</label>
+                    <EvidenceMediaPicker
+                      files={formData.files || []}
+                      onChange={(nextFiles) => {
+                        setIsDraftDirty(true);
+                        setFormData((prev) => ({ ...prev, files: nextFiles }));
+                      }}
+                      category="excellence"
+                      metadata={{ indicatorId: selectedIndicator?.id, schoolId }}
+                      onUploadingChange={setIsUploadingFile}
+                      accentColor={activeDomainTheme.primary}
+                    />
                   </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '10px', paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}>

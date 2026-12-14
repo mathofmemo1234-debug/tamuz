@@ -10,25 +10,19 @@ import {
   doc,
   deleteDoc
 } from 'firebase/firestore';
-import {
-  uploadFileToFirestore,
-  downloadFile,
-  readFileAsDataUrl,
-  createImageThumbnail
-} from '../utils/fileStorageService';
+import { downloadFile } from '../utils/fileStorageService';
+import EvidenceMediaPicker from './EvidenceMediaPicker';
 import AchievementPortfolioPage from '../pages/AchievementPortfolioPage';
 import {
   Award,
   Plus,
   Search,
-  Upload,
   FileText,
   Trash2,
   Edit3,
   Printer,
   ExternalLink,
   Save,
-  X,
   GraduationCap,
   Sparkles,
   CheckCircle2,
@@ -99,7 +93,6 @@ export default function StudentExcellenceFile({
   const [linkUrl, setLinkUrl] = useState('');
   const [files, setFiles] = useState([]);
   const [isUploading, setIsUploading] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [showPrintPreview, setShowPrintPreview] = useState(false);
@@ -213,72 +206,6 @@ export default function StudentExcellenceFile({
     setLinkUrl(item.linkUrl || '');
     setFiles(item.files || []);
     setShowForm(true);
-  };
-
-  const handleFilesChange = async (e) => {
-    const selectedFiles = Array.from(e.target.files || []);
-    if (selectedFiles.length === 0) return;
-
-    for (const f of selectedFiles) {
-      if (f.size > 25 * 1024 * 1024) {
-        alert(`الملف "${f.name}" أكبر من 25 ميجابايت.`);
-        e.target.value = '';
-        return;
-      }
-    }
-
-    setIsUploading(true);
-    setUploadProgress(5);
-    try {
-      const uploaded = [];
-      for (let idx = 0; idx < selectedFiles.length; idx++) {
-        const file = selectedFiles[idx];
-        const isImg = file.type.startsWith('image/');
-        const basePct = Math.round((idx / selectedFiles.length) * 100);
-
-        const result = await uploadFileToFirestore(file, {
-          category: 'student_excellence',
-          onProgress: (p) => {
-            setUploadProgress(Math.min(99, basePct + Math.round(p / selectedFiles.length)));
-          },
-          metadata: {
-            schoolId,
-            studentNationalId: selectedStudent?.nationalId || ''
-          }
-        });
-
-        let previewData = '';
-        if (isImg) {
-          if (result.dataUrl && result.dataUrl.length < 180000) {
-            previewData = result.dataUrl;
-          } else {
-            const rawUrl = result.dataUrl || (await readFileAsDataUrl(file));
-            previewData = await createImageThumbnail(rawUrl, 960, 0.78);
-          }
-        }
-
-        uploaded.push({
-          id: result.fileId || `sf_${Date.now()}_${idx}`,
-          fileName: file.name,
-          fileUrl: result.url,
-          fileData: previewData,
-          fileType: isImg
-            ? 'image'
-            : file.name.toLowerCase().endsWith('.pdf')
-              ? 'pdf'
-              : 'document'
-        });
-      }
-
-      setFiles((prev) => [...prev, ...uploaded]);
-    } catch (err) {
-      console.error('Student evidence upload error:', err);
-      alert('حدث خطأ أثناء رفع الملفات: ' + (err.message || ''));
-    } finally {
-      setIsUploading(false);
-      setUploadProgress(0);
-      e.target.value = '';
-    }
   };
 
   const handleSaveEvidence = async (e) => {
@@ -717,54 +644,15 @@ export default function StudentExcellenceFile({
 
               <div>
                 <label style={{ display: 'block', marginBottom: '6px', fontWeight: 700 }}>
-                  إرفاق صور الشهادات / المشاريع أو ملفات PDF (متعدد)
+                  إدراج صور ورفع ملفات الشهادات / المشاريع (رفع أو لصق مباشر أو رابط صورة)
                 </label>
-                <div style={{ background: '#f8fafc', border: '2px dashed rgba(99, 178, 198, 0.45)', borderRadius: '14px', padding: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                    <label className="btn btn-secondary btn-sm" style={{ cursor: 'pointer', margin: 0 }}>
-                      <Upload size={16} />
-                      <span>اختيار صور أو ملفات</span>
-                      <input
-                        type="file"
-                        multiple
-                        onChange={handleFilesChange}
-                        accept="image/*,application/pdf,.doc,.docx,.ppt,.pptx"
-                        style={{ display: 'none' }}
-                      />
-                    </label>
-                    {isUploading && (
-                      <span style={{ fontWeight: 700, color: 'var(--color-primary-dark)', fontSize: '0.85rem' }}>
-                        جاري الرفع... {uploadProgress}%
-                      </span>
-                    )}
-                  </div>
-
-                  {files.length > 0 && (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '10px' }}>
-                      {files.map((f, idx) => (
-                        <div key={f.id || idx} style={{ border: '1px solid #cbd5e1', borderRadius: '10px', padding: '8px', background: '#fff', position: 'relative' }}>
-                          <button
-                            type="button"
-                            onClick={() => setFiles((prev) => prev.filter((item) => item.id !== f.id))}
-                            style={{ position: 'absolute', top: '4px', left: '4px', background: '#dc2626', color: '#fff', border: 'none', borderRadius: '50%', width: '22px', height: '22px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                          >
-                            <X size={13} />
-                          </button>
-                          {f.fileType === 'image' && f.fileData ? (
-                            <img src={f.fileData} alt={f.fileName} style={{ width: '100%', height: '85px', objectFit: 'cover', borderRadius: '6px' }} />
-                          ) : (
-                            <div style={{ height: '65px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-primary-dark)' }}>
-                              <FileText size={24} />
-                            </div>
-                          )}
-                          <div style={{ fontSize: '0.72rem', marginTop: '4px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {f.fileName}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <EvidenceMediaPicker
+                  files={files}
+                  onChange={setFiles}
+                  category="student_excellence"
+                  metadata={{ schoolId, studentNationalId: selectedStudent?.nationalId || '' }}
+                  onUploadingChange={setIsUploading}
+                />
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -860,8 +748,8 @@ export default function StudentExcellenceFile({
                       <div style={{ display: 'grid', gridTemplateColumns: imgFiles.length === 1 ? 'minmax(0, 320px)' : imgFiles.length === 2 ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(160px, 1fr))', gap: '10px' }}>
                         {imgFiles.map((f, fIdx) => (
                           <div key={f.id || fIdx} style={{ border: '1px solid #e2e8f0', borderRadius: '10px', overflow: 'hidden', background: '#f8fafc' }}>
-                            {f.fileData ? (
-                              <img src={f.fileData} alt={f.fileName} style={{ width: '100%', height: '145px', objectFit: 'cover', display: 'block' }} />
+                            {(f.fileData || f.fileUrl) ? (
+                              <img src={f.fileData || f.fileUrl} alt={f.fileName} style={{ width: '100%', height: '145px', objectFit: 'cover', display: 'block' }} />
                             ) : (
                               <div style={{ height: '110px', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b' }}>
                                 <ImageIcon size={26} />
