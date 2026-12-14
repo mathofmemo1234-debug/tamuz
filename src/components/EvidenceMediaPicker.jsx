@@ -8,11 +8,7 @@ import {
   X,
   Plus
 } from 'lucide-react';
-import {
-  uploadFileToFirestore,
-  readFileAsDataUrl,
-  createImageThumbnail
-} from '../utils/fileStorageService';
+import { uploadFileToFirestore } from '../utils/fileStorageService';
 
 /**
  * Reusable media & evidence picker supporting:
@@ -57,41 +53,48 @@ export default function EvidenceMediaPicker({
     setUploadingState(true);
     setUploadProgress(5);
     try {
-      const uploadedBatch = [];
-      for (let idx = 0; idx < selectedFiles.length; idx++) {
-        const file = selectedFiles[idx];
-        const isImg = file.type.startsWith('image/');
-        const basePct = Math.round((idx / selectedFiles.length) * 100);
+      const CONCURRENCY = 3;
+      const uploadedBatch = new Array(selectedFiles.length);
+      const progressPerFile = new Array(selectedFiles.length).fill(0);
+      const updateOverallProgress = () => {
+        const sum = progressPerFile.reduce((a, b) => a + b, 0);
+        setUploadProgress(Math.min(99, Math.max(5, Math.round(sum / selectedFiles.length))));
+      };
 
-        const result = await uploadFileToFirestore(file, {
-          category,
-          onProgress: (p) => {
-            setUploadProgress(Math.min(99, basePct + Math.round(p / selectedFiles.length)));
-          },
-          metadata
-        });
+      for (let start = 0; start < selectedFiles.length; start += CONCURRENCY) {
+        const chunk = selectedFiles.slice(start, start + CONCURRENCY);
+        await Promise.all(
+          chunk.map(async (file, offset) => {
+            const idx = start + offset;
+            const isImg = file.type.startsWith('image/');
 
-        let previewData = '';
-        if (isImg) {
-          if (result.dataUrl && result.dataUrl.length < 180000) {
-            previewData = result.dataUrl;
-          } else {
-            const rawUrl = result.dataUrl || (await readFileAsDataUrl(file));
-            previewData = await createImageThumbnail(rawUrl, 960, 0.78);
-          }
-        }
+            const result = await uploadFileToFirestore(file, {
+              category,
+              onProgress: (p) => {
+                progressPerFile[idx] = p;
+                updateOverallProgress();
+              },
+              metadata
+            });
 
-        uploadedBatch.push({
-          id: result.fileId || `f_${Date.now()}_${idx}`,
-          fileName: file.name || (isImg ? `صورة_${Date.now()}.png` : 'مرفق'),
-          fileUrl: result.url,
-          fileData: previewData,
-          fileType: isImg
-            ? 'image'
-            : file.name?.toLowerCase().endsWith('.pdf')
-              ? 'pdf'
-              : 'document'
-        });
+            progressPerFile[idx] = 100;
+            updateOverallProgress();
+
+            const previewData = isImg ? result.thumbDataUrl || result.dataUrl || '' : '';
+
+            uploadedBatch[idx] = {
+              id: result.fileId || `f_${Date.now()}_${idx}`,
+              fileName: file.name || (isImg ? `صورة_${Date.now()}.png` : 'مرفق'),
+              fileUrl: result.url,
+              fileData: previewData,
+              fileType: isImg
+                ? 'image'
+                : file.name?.toLowerCase().endsWith('.pdf')
+                  ? 'pdf'
+                  : 'document'
+            };
+          })
+        );
       }
 
       onChange([...(files || []), ...uploadedBatch]);

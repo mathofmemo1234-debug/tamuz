@@ -164,22 +164,28 @@ export default function PrintExcellenceModal({
     if (uniqueUrls.length === 0) return;
 
     (async () => {
-      const nextMap = {};
-      for (const u of uniqueUrls) {
+      const BATCH_SIZE = 6;
+      for (let start = 0; start < uniqueUrls.length; start += BATCH_SIZE) {
         if (cancelled) return;
-        try {
-          const match = u.match(/id=([^&]+)/);
-          const fileId = match ? match[1] : u;
-          const data = await getFileData(fileId);
-          if (data?.dataUrl) {
-            nextMap[u] = data.dataUrl;
-          }
-        } catch (err) {
-          // ignore unresolvable legacy links
+        const batch = uniqueUrls.slice(start, start + BATCH_SIZE);
+        const batchMap = {};
+        await Promise.all(
+          batch.map(async (u) => {
+            try {
+              const match = u.match(/id=([^&]+)/);
+              const fileId = match ? match[1] : u;
+              const data = await getFileData(fileId);
+              if (data?.dataUrl) {
+                batchMap[u] = data.dataUrl;
+              }
+            } catch {
+              // ignore unresolvable legacy links
+            }
+          })
+        );
+        if (!cancelled && Object.keys(batchMap).length > 0) {
+          setResolvedImageSrcs((prev) => ({ ...prev, ...batchMap }));
         }
-      }
-      if (!cancelled && Object.keys(nextMap).length > 0) {
-        setResolvedImageSrcs((prev) => ({ ...prev, ...nextMap }));
       }
     })();
 
