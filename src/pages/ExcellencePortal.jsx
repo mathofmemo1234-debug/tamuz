@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../firebase';
 import { collection, onSnapshot } from 'firebase/firestore';
-import { excellenceData, SCHOOL_NAME } from '../data/excellenceData';
+import { excellenceData, SCHOOL_NAME, getDomainTheme } from '../data/excellenceData';
 import SchoolExcellenceDashboard from './SchoolExcellenceDashboard';
 import AchievementPortfolioPage from './AchievementPortfolioPage';
 import ManageTeachers from '../components/ManageTeachers';
@@ -419,12 +419,15 @@ export default function ExcellencePortal() {
                     </h2>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
-                    {excellenceData.map((domain) => (
+                    {excellenceData.map((domain) => {
+                      const theme = getDomainTheme(domain.id);
+                      return (
                       <div
                         key={domain.id}
                         style={{
-                          background: '#f8fafc',
-                          border: '1px solid #e2e8f0',
+                          background: theme.bgLight,
+                          border: `1.5px solid ${theme.border}`,
+                          borderRight: `5px solid ${theme.primary}`,
                           borderRadius: '14px',
                           padding: '16px',
                           display: 'flex',
@@ -432,15 +435,16 @@ export default function ExcellencePortal() {
                           gap: '8px'
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-primary-dark)', fontWeight: 800, fontSize: '0.94rem' }}>
-                          <CheckCircle2 size={17} color="#16a34a" />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: theme.text, fontWeight: 800, fontSize: '0.94rem' }}>
+                          <CheckCircle2 size={17} color={theme.primary} />
                           <span>{domain.title}</span>
                         </div>
-                        <p style={{ margin: 0, fontSize: '0.83rem', color: '#64748b', lineHeight: 1.6 }}>
+                        <p style={{ margin: 0, fontSize: '0.83rem', color: '#475569', lineHeight: 1.6 }}>
                           {domain.description}
                         </p>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </>

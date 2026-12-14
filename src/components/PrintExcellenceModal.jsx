@@ -22,7 +22,7 @@ import {
   UserCheck,
   Filter
 } from 'lucide-react';
-import { SCHOOL_NAME } from '../data/excellenceData';
+import { SCHOOL_NAME, getDomainTheme } from '../data/excellenceData';
 
 export default function PrintExcellenceModal({
   excellenceData,
@@ -985,12 +985,14 @@ export default function PrintExcellenceModal({
               </div>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-                {filteredData.map((domain, dIdx) => (
+                {filteredData.map((domain, dIdx) => {
+                  const domainTheme = getDomainTheme(domain.id);
+                  return (
                   <div key={domain.id} className={dIdx > 0 ? "domain-page-break" : ""} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                     
                     {/* Domain Banner */}
                     <div style={{
-                      background: 'linear-gradient(135deg, #0284c7, #0369a1)',
+                      background: domainTheme.gradient,
                       color: '#fff',
                       padding: '10px 16px',
                       borderRadius: '8px',
@@ -1016,11 +1018,11 @@ export default function PrintExcellenceModal({
                         
                         {/* Criterion Subheader */}
                         <div className="criteria-header-break" style={{
-                          background: '#f1f5f9',
-                          borderRight: '4px solid #0284c7',
+                          background: domainTheme.bgLight,
+                          borderRight: `4px solid ${domainTheme.primary}`,
                           padding: '8px 14px',
                           borderRadius: '6px',
-                          color: '#0f172a',
+                          color: domainTheme.text,
                           fontWeight: 'bold',
                           fontSize: '0.95rem'
                         }}>
@@ -1266,7 +1268,8 @@ export default function PrintExcellenceModal({
                     ))}
 
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
 

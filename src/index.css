@@ -893,9 +893,15 @@ body {
   gap: 12px;
 }
 
+.excellence-domains-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
 .excellence-workspace-grid {
   display: grid;
-  grid-template-columns: 360px minmax(0, 1fr);
+  grid-template-columns: 380px minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
@@ -918,9 +924,10 @@ body {
   }
   .excellence-sidebar-panel {
     position: static;
-    max-height: 460px;
+    max-height: 500px;
   }
-  .excellence-stats-grid {
+  .excellence-stats-grid,
+  .excellence-domains-bar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -929,7 +936,8 @@ body {
   .excellence-container {
     padding: 12px 12px 32px;
   }
-  .excellence-stats-grid {
+  .excellence-stats-grid,
+  .excellence-domains-bar {
     grid-template-columns: 1fr 1fr;
     gap: 8px;
   }

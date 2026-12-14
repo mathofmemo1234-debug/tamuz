@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { excellenceData, SCHOOL_NAME, PAGE_TITLE } from '../data/excellenceData';
+import { excellenceData, SCHOOL_NAME, PAGE_TITLE, getDomainTheme } from '../data/excellenceData';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../firebase';
 import {
@@ -66,6 +66,7 @@ export default function SchoolExcellenceDashboard({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterStatus, setFilterStatus] = useState('all'); // 'all', 'official', 'reserve', 'completed', 'pending'
+  const [focusedDomainId, setFocusedDomainId] = useState('all'); // 'all' | 'domain-1'..'domain-4'
 
   // Start tidy: expand only the first domain and its first criterion by default
   const [expandedDomains, setExpandedDomains] = useState(() => {
@@ -723,6 +724,31 @@ export default function SchoolExcellenceDashboard({
   };
 
   const currentContext = getIndicatorContext(selectedIndicator?.id);
+  const activeDomainTheme = getDomainTheme(currentContext?.domain?.id || 'domain-1');
+
+  const handleSelectDomainFocus = (domainId) => {
+    if (domainId === 'all') {
+      setFocusedDomainId('all');
+      return;
+    }
+    const nextFocus = focusedDomainId === domainId ? 'all' : domainId;
+    setFocusedDomainId(nextFocus);
+    if (nextFocus !== 'all') {
+      const targetDomain = excellenceData.find((d) => d.id === nextFocus);
+      if (targetDomain) {
+        setExpandedDomains((prev) => ({ ...prev, [nextFocus]: true }));
+        const nextCritMap = {};
+        targetDomain.criteria.forEach((c) => {
+          nextCritMap[c.id] = true;
+        });
+        setExpandedCriteria((prev) => ({ ...prev, ...nextCritMap }));
+        const firstInd = targetDomain.criteria?.[0]?.indicators?.[0];
+        if (firstInd && currentContext?.domain?.id !== nextFocus) {
+          setSelectedIndicator(firstInd);
+        }
+      }
+    }
+  };
 
   return (
     <div dir="rtl" className="space-y-6" style={{ fontFamily: "'Cairo', sans-serif" }}>
@@ -814,6 +840,98 @@ export default function SchoolExcellenceDashboard({
             }}
           />
         </div>
+      </div>
+
+      {/* 4 Color-Coded Domains Quick Selector Bar */}
+      <div className="excellence-domains-bar">
+        {excellenceData.map((domain) => {
+          const theme = getDomainTheme(domain.id);
+          let dCompleted = 0;
+          let dTotal = 0;
+          domain.criteria.forEach((c) => {
+            c.indicators.forEach((ind) => {
+              dTotal++;
+              if (isIndicatorCompleted(ind.id)) dCompleted++;
+            });
+          });
+          const dPct = dTotal > 0 ? Math.round((dCompleted / dTotal) * 100) : 0;
+          const isFocused = focusedDomainId === domain.id;
+          const isCurrentDomain = currentContext?.domain?.id === domain.id;
+
+          return (
+            <button
+              key={domain.id}
+              type="button"
+              onClick={() => handleSelectDomainFocus(domain.id)}
+              style={{
+                textAlign: 'right',
+                padding: '14px 16px',
+                borderRadius: '16px',
+                border: isFocused
+                  ? `2px solid ${theme.primary}`
+                  : isCurrentDomain
+                    ? `1.5px solid ${theme.accent}`
+                    : `1px solid ${theme.border}`,
+                background: isFocused ? theme.bgLight : 'rgba(255,255,255,0.92)',
+                boxShadow: isFocused
+                  ? `0 8px 22px ${theme.bgTint}`
+                  : '0 2px 8px rgba(15, 23, 42, 0.04)',
+                cursor: 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+                transition: 'all 0.2s ease',
+                fontFamily: 'inherit'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', width: '100%' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '9px',
+                      background: theme.gradient,
+                      color: '#fff',
+                      fontWeight: 800,
+                      fontSize: '0.85rem',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0
+                    }}
+                  >
+                    {theme.num}
+                  </span>
+                  <strong style={{ fontSize: '0.92rem', color: theme.text }}>
+                    {theme.shortTitle}
+                  </strong>
+                </div>
+
+                <span
+                  style={{
+                    fontSize: '0.74rem',
+                    fontWeight: 800,
+                    background: theme.badgeBg,
+                    color: theme.text,
+                    padding: '2px 8px',
+                    borderRadius: '999px',
+                    flexShrink: 0
+                  }}
+                >
+                  {dCompleted}/{dTotal}
+                </span>
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%' }}>
+                <div style={{ flex: 1, height: '6px', background: 'rgba(0,0,0,0.06)', borderRadius: '999px', overflow: 'hidden' }}>
+                  <div style={{ width: `${dPct}%`, height: '100%', background: theme.gradient, transition: 'width 0.4s ease' }} />
+                </div>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: theme.primary }}>{dPct}%</span>
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {/* Main Responsive Workspace Grid */}
@@ -928,8 +1046,19 @@ export default function SchoolExcellenceDashboard({
             </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px', fontSize: '0.76rem', color: 'var(--color-text-muted)' }}>
-            <span>المجالات والمعايير:</span>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px', fontSize: '0.76rem', color: 'var(--color-text-muted)', flexWrap: 'wrap', gap: '6px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span>شجرة المجالات:</span>
+              {focusedDomainId !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setFocusedDomainId('all')}
+                  style={{ background: '#e2e8f0', border: 'none', color: '#0f172a', padding: '2px 8px', borderRadius: '999px', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  عرض الكل (4)
+                </button>
+              )}
+            </div>
             <div style={{ display: 'flex', gap: '8px' }}>
               <button
                 type="button"
@@ -949,187 +1078,272 @@ export default function SchoolExcellenceDashboard({
             </div>
           </div>
 
-          {/* Domains Accordion */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {excellenceData.map((domain) => {
-              const isDomainExpanded = expandedDomains[domain.id];
-              const isDomainAllowed =
-                isAdmin || allowedDomains.length === 0 || allowedDomains.includes(domain.id);
+          {/* Color-Coded Visual Tree Hierarchy */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {excellenceData
+              .filter((domain) => focusedDomainId === 'all' || domain.id === focusedDomainId)
+              .map((domain) => {
+                const theme = getDomainTheme(domain.id);
+                const isDomainExpanded = expandedDomains[domain.id] || focusedDomainId === domain.id;
+                const isDomainAllowed =
+                  isAdmin || allowedDomains.length === 0 || allowedDomains.includes(domain.id);
 
-              let domainCompleted = 0;
-              let domainTotal = 0;
-              domain.criteria.forEach((c) => {
-                c.indicators.forEach((ind) => {
-                  domainTotal++;
-                  if (isIndicatorCompleted(ind.id)) domainCompleted++;
+                let domainCompleted = 0;
+                let domainTotal = 0;
+                domain.criteria.forEach((c) => {
+                  c.indicators.forEach((ind) => {
+                    domainTotal++;
+                    if (isIndicatorCompleted(ind.id)) domainCompleted++;
+                  });
                 });
-              });
 
-              return (
-                <div key={domain.id} style={{ background: '#fff', border: '1px solid rgba(99, 178, 198, 0.25)', borderRadius: '14px', overflow: 'hidden' }}>
-                  <button
-                    type="button"
-                    onClick={() => toggleDomain(domain.id)}
+                const filteredCriteria = domain.criteria
+                  .map((criteria) => {
+                    const matchingIndicators = criteria.indicators.filter((ind) => {
+                      const isDone = isIndicatorCompleted(ind.id);
+                      if (filterStatus === 'completed' && !isDone) return false;
+                      if (filterStatus === 'pending' && isDone) return false;
+                      if (filterStatus === 'official' && !ind.isOfficial) return false;
+                      if (filterStatus === 'reserve' && !ind.isReserve) return false;
+                      if (searchQuery.trim()) {
+                        const q = searchQuery.toLowerCase();
+                        return (
+                          ind.title.toLowerCase().includes(q) ||
+                          ind.description.toLowerCase().includes(q) ||
+                          (ind.code && ind.code.toLowerCase().includes(q)) ||
+                          `مؤشر ${ind.id}`.includes(q)
+                        );
+                      }
+                      return true;
+                    });
+                    return { ...criteria, matchingIndicators };
+                  })
+                  .filter((c) => c.matchingIndicators.length > 0);
+
+                if ((searchQuery.trim() || filterStatus !== 'all') && filteredCriteria.length === 0) {
+                  return null;
+                }
+
+                const criteriaToRender = filteredCriteria.length > 0 ? filteredCriteria : domain.criteria.map((c) => ({ ...c, matchingIndicators: c.indicators }));
+
+                return (
+                  <div
+                    key={domain.id}
                     style={{
-                      width: '100%',
-                      padding: '12px 14px',
-                      background: 'rgba(99, 178, 198, 0.08)',
-                      border: 'none',
-                      borderBottom: isDomainExpanded ? '1px solid rgba(99, 178, 198, 0.15)' : 'none',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      cursor: 'pointer',
-                      textAlign: 'right',
-                      gap: '8px'
+                      background: '#fff',
+                      border: `1.5px solid ${theme.border}`,
+                      borderRight: `5px solid ${theme.primary}`,
+                      borderRadius: '14px',
+                      overflow: 'hidden',
+                      boxShadow: '0 2px 10px rgba(15, 23, 42, 0.03)'
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0 }}>
-                      <span style={{ width: '8px', height: '8px', borderRadius: '50%', flexShrink: 0, background: isDomainAllowed ? 'var(--color-primary)' : '#cbd5e1' }} />
-                      <span style={{ fontSize: '0.86rem', fontWeight: 'bold', color: 'var(--color-primary-dark)' }}>
-                        {domain.title}
-                      </span>
-                      {!isDomainAllowed && <Lock size={14} color="#94a3b8" title="عرض فقط" />}
-                    </div>
+                    {/* Level 1: Domain Node */}
+                    <button
+                      type="button"
+                      onClick={() => toggleDomain(domain.id)}
+                      style={{
+                        width: '100%',
+                        padding: '12px 14px',
+                        background: theme.bgLight,
+                        border: 'none',
+                        borderBottom: isDomainExpanded ? `1px solid ${theme.border}` : 'none',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        cursor: 'pointer',
+                        textAlign: 'right',
+                        gap: '8px'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1, minWidth: 0 }}>
+                        <span
+                          style={{
+                            width: '22px',
+                            height: '22px',
+                            borderRadius: '7px',
+                            flexShrink: 0,
+                            background: isDomainAllowed ? theme.gradient : '#cbd5e1',
+                            color: '#fff',
+                            fontSize: '0.74rem',
+                            fontWeight: 800,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center'
+                          }}
+                        >
+                          {theme.num}
+                        </span>
+                        <span style={{ fontSize: '0.88rem', fontWeight: 800, color: theme.text }}>
+                          {domain.title}
+                        </span>
+                        {!isDomainAllowed && <Lock size={14} color="#94a3b8" title="عرض فقط" />}
+                      </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                      <span style={{ fontSize: '0.75rem', background: '#fff', padding: '2px 8px', borderRadius: '10px', color: 'var(--color-text-muted)', border: '1px solid rgba(0,0,0,0.06)' }}>
-                        {domainCompleted}/{domainTotal}
-                      </span>
-                      <ChevronDown size={16} color="var(--color-primary-dark)" style={{ transform: isDomainExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
-                    </div>
-                  </button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                        <span style={{ fontSize: '0.74rem', fontWeight: 800, background: '#fff', padding: '2px 8px', borderRadius: '999px', color: theme.text, border: `1px solid ${theme.border}` }}>
+                          {domainCompleted}/{domainTotal}
+                        </span>
+                        <ChevronDown size={16} color={theme.primary} style={{ transform: isDomainExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />
+                      </div>
+                    </button>
 
-                  {isDomainExpanded && (
-                    <div style={{ padding: '8px', display: 'flex', flexDirection: 'column', gap: '8px', background: 'rgba(244, 248, 249, 0.5)' }}>
-                      {domain.criteria.map((criteria) => {
-                        const isCriteriaExpanded = expandedCriteria[criteria.id];
-                        const critCompleted = criteria.indicators.filter((ind) =>
-                          isIndicatorCompleted(ind.id)
-                        ).length;
+                    {/* Level 2: Criteria Tree Branch with RTL Vertical Connector Rail */}
+                    {isDomainExpanded && (
+                      <div style={{ padding: '10px 10px 10px 8px', background: '#ffffff' }}>
+                        <div
+                          style={{
+                            borderRight: `2px solid ${theme.border}`,
+                            paddingRight: '10px',
+                            marginRight: '9px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '8px'
+                          }}
+                        >
+                          {criteriaToRender.map((criteria) => {
+                            const isCriteriaExpanded = expandedCriteria[criteria.id];
+                            const critCompleted = criteria.indicators.filter((ind) =>
+                              isIndicatorCompleted(ind.id)
+                            ).length;
 
-                        return (
-                          <div key={criteria.id} style={{ background: '#fff', border: '1px solid rgba(0,0,0,0.06)', borderRadius: '10px', overflow: 'hidden' }}>
-                            <button
-                              type="button"
-                              onClick={() => toggleCriteria(criteria.id)}
-                              style={{
-                                width: '100%',
-                                padding: '9px 10px',
-                                background: 'transparent',
-                                border: 'none',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                cursor: 'pointer',
-                                fontSize: '0.81rem',
-                                fontWeight: 'bold',
-                                color: 'var(--color-text-main)',
-                                textAlign: 'right',
-                                gap: '6px'
-                              }}
-                            >
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                <ChevronLeft size={14} color="var(--color-primary)" style={{ transform: isCriteriaExpanded ? 'rotate(-90deg)' : 'none', transition: 'transform 0.2s', flexShrink: 0 }} />
-                                <span>{criteria.title}</span>
-                              </div>
-                              <span style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', flexShrink: 0 }}>
-                                {critCompleted}/{criteria.indicators.length}
-                              </span>
-                            </button>
+                            return (
+                              <div key={criteria.id} style={{ position: 'relative' }}>
+                                {/* Horizontal Tree Connector Tick */}
+                                <span
+                                  style={{
+                                    position: 'absolute',
+                                    right: '-12px',
+                                    top: '16px',
+                                    width: '10px',
+                                    height: '2px',
+                                    background: theme.border
+                                  }}
+                                />
 
-                            {isCriteriaExpanded && (
-                              <div style={{ padding: '4px 8px 8px 8px', display: 'flex', flexDirection: 'column', gap: '4px', borderTop: '1px solid rgba(0,0,0,0.04)' }}>
-                                {criteria.indicators
-                                  .filter((ind) => {
-                                    const isDone = isIndicatorCompleted(ind.id);
-                                    if (filterStatus === 'completed' && !isDone) return false;
-                                    if (filterStatus === 'pending' && isDone) return false;
-                                    if (filterStatus === 'official' && !ind.isOfficial) return false;
-                                    if (filterStatus === 'reserve' && !ind.isReserve) return false;
-                                    if (searchQuery.trim()) {
-                                      const q = searchQuery.toLowerCase();
-                                      return (
-                                        ind.title.toLowerCase().includes(q) ||
-                                        ind.description.toLowerCase().includes(q) ||
-                                        (ind.code && ind.code.toLowerCase().includes(q)) ||
-                                        `مؤشر ${ind.id}`.includes(q)
-                                      );
-                                    }
-                                    return true;
-                                  })
-                                  .map((ind) => {
-                                    const isSelected = selectedIndicator?.id === ind.id;
-                                    const isDone = isIndicatorCompleted(ind.id);
-                                    const itemCount = (mergedEvidenceItemsMap[ind.id] || []).length;
+                                <div style={{ background: isCriteriaExpanded ? theme.bgLight : '#f8fafc', border: `1px solid ${isCriteriaExpanded ? theme.border : '#e2e8f0'}`, borderRadius: '10px', overflow: 'hidden' }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleCriteria(criteria.id)}
+                                    style={{
+                                      width: '100%',
+                                      padding: '8px 10px',
+                                      background: 'transparent',
+                                      border: 'none',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'space-between',
+                                      cursor: 'pointer',
+                                      fontSize: '0.8rem',
+                                      fontWeight: 'bold',
+                                      color: isCriteriaExpanded ? theme.text : 'var(--color-text-main)',
+                                      textAlign: 'right',
+                                      gap: '6px'
+                                    }}
+                                  >
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                      <ChevronLeft size={14} color={theme.primary} style={{ transform: isCriteriaExpanded ? 'rotate(-90deg)' : 'none', transition: 'transform 0.2s', flexShrink: 0 }} />
+                                      <span>{criteria.title}</span>
+                                    </div>
+                                    <span style={{ fontSize: '0.71rem', fontWeight: 700, color: theme.primary, background: '#fff', padding: '1px 7px', borderRadius: '999px', border: `1px solid ${theme.border}`, flexShrink: 0 }}>
+                                      {critCompleted}/{criteria.indicators.length}
+                                    </span>
+                                  </button>
 
-                                    return (
-                                      <button
-                                        type="button"
-                                        key={ind.id}
-                                        onClick={() => setSelectedIndicator(ind)}
+                                  {/* Level 3: Indicator Leaf Nodes with Dashed Tree Connector */}
+                                  {isCriteriaExpanded && (
+                                    <div style={{ padding: '4px 10px 8px 8px', background: '#ffffff', borderTop: `1px solid ${theme.border}` }}>
+                                      <div
                                         style={{
-                                          width: '100%',
-                                          textAlign: 'right',
-                                          padding: '8px 10px',
-                                          borderRadius: '8px',
-                                          border: isSelected ? '1px solid var(--color-primary)' : '1px solid transparent',
-                                          background: isSelected ? 'rgba(99, 178, 198, 0.14)' : 'transparent',
-                                          color: isSelected ? 'var(--color-primary-dark)' : 'var(--color-text-main)',
-                                          fontWeight: isSelected ? 'bold' : 'normal',
-                                          fontSize: '0.8rem',
-                                          cursor: 'pointer',
+                                          borderRight: `1.5px dashed ${theme.border}`,
+                                          paddingRight: '8px',
+                                          marginRight: '4px',
                                           display: 'flex',
-                                          alignItems: 'flex-start',
-                                          gap: '6px'
+                                          flexDirection: 'column',
+                                          gap: '4px'
                                         }}
                                       >
-                                        <div style={{ marginTop: '2px', flexShrink: 0 }}>
-                                          {isDone ? (
-                                            <CheckCircle2 size={14} color="#16a34a" />
-                                          ) : (
-                                            <Clock size={14} color="#94a3b8" />
-                                          )}
-                                        </div>
-                                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                                          <span style={{ lineHeight: '1.45' }}>{ind.title}</span>
-                                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                                            {ind.isReserve && (
-                                              <span style={{ fontSize: '0.66rem', background: 'rgba(245, 158, 11, 0.15)', color: '#d97706', padding: '1px 6px', borderRadius: '4px', fontWeight: 'bold' }}>
-                                                احتياطي مساند
-                                              </span>
-                                            )}
-                                            {itemCount > 0 && (
-                                              <span style={{ fontSize: '0.66rem', background: 'rgba(22, 163, 74, 0.12)', color: '#15803d', padding: '1px 6px', borderRadius: '4px', fontWeight: 'bold' }}>
-                                                {itemCount} {itemCount === 1 ? 'شاهد' : 'شواهد'}
-                                              </span>
-                                            )}
-                                          </div>
-                                        </div>
-                                      </button>
-                                    );
-                                  })}
+                                        {criteria.matchingIndicators.map((ind) => {
+                                          const isSelected = selectedIndicator?.id === ind.id;
+                                          const isDone = isIndicatorCompleted(ind.id);
+                                          const itemCount = (mergedEvidenceItemsMap[ind.id] || []).length;
+
+                                          return (
+                                            <button
+                                              type="button"
+                                              key={ind.id}
+                                              onClick={() => setSelectedIndicator(ind)}
+                                              style={{
+                                                width: '100%',
+                                                textAlign: 'right',
+                                                padding: '8px 10px',
+                                                borderRadius: '8px',
+                                                border: isSelected ? `1.5px solid ${theme.primary}` : '1px solid transparent',
+                                                background: isSelected ? theme.bgSelected : 'transparent',
+                                                color: isSelected ? theme.text : 'var(--color-text-main)',
+                                                fontWeight: isSelected ? 700 : 400,
+                                                fontSize: '0.79rem',
+                                                cursor: 'pointer',
+                                                display: 'flex',
+                                                alignItems: 'flex-start',
+                                                gap: '7px',
+                                                transition: 'all 0.15s ease'
+                                              }}
+                                            >
+                                              <div style={{ marginTop: '2px', flexShrink: 0 }}>
+                                                {isDone ? (
+                                                  <CheckCircle2 size={14} color="#16a34a" />
+                                                ) : (
+                                                  <Clock size={14} color="#94a3b8" />
+                                                )}
+                                              </div>
+                                              <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                                                <span style={{ lineHeight: '1.45' }}>{ind.title}</span>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+                                                  {ind.code && (
+                                                    <span style={{ fontSize: '0.65rem', background: theme.badgeBg, color: theme.text, padding: '1px 6px', borderRadius: '4px', fontWeight: 700 }}>
+                                                      {ind.code}
+                                                    </span>
+                                                  )}
+                                                  {ind.isReserve && (
+                                                    <span style={{ fontSize: '0.65rem', background: 'rgba(245, 158, 11, 0.15)', color: '#d97706', padding: '1px 6px', borderRadius: '4px', fontWeight: 'bold' }}>
+                                                      احتياطي
+                                                    </span>
+                                                  )}
+                                                  {itemCount > 0 && (
+                                                    <span style={{ fontSize: '0.65rem', background: 'rgba(22, 163, 74, 0.12)', color: '#15803d', padding: '1px 6px', borderRadius: '4px', fontWeight: 'bold' }}>
+                                                      {itemCount} {itemCount === 1 ? 'شاهد' : 'شواهد'}
+                                                    </span>
+                                                  )}
+                                                </div>
+                                              </div>
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
                               </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
           </div>
         </div>
 
         {/* Main Workspace Panel */}
-        <div className="glass-panel" style={{ padding: '26px 28px', display: 'flex', flexDirection: 'column', gap: '20px', background: 'rgba(255,255,255,0.92)' }}>
+        <div className="glass-panel" style={{ padding: '26px 28px', display: 'flex', flexDirection: 'column', gap: '20px', background: 'rgba(255,255,255,0.94)', borderTop: `4px solid ${activeDomainTheme.primary}` }}>
           {selectedIndicator && currentContext ? (
             <>
               {/* Indicator Header */}
-              <div style={{ borderBottom: '1px solid #e2e8f0', paddingBottom: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', color: 'var(--color-primary-dark)', fontWeight: 'bold', flexWrap: 'wrap' }}>
-                  <span style={{ background: 'rgba(99, 178, 198, 0.14)', padding: '4px 12px', borderRadius: '8px' }}>
+              <div style={{ borderBottom: `1px solid ${activeDomainTheme.border}`, paddingBottom: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.84rem', color: activeDomainTheme.text, fontWeight: 'bold', flexWrap: 'wrap' }}>
+                  <span style={{ background: activeDomainTheme.badgeBg, color: activeDomainTheme.text, border: `1px solid ${activeDomainTheme.border}`, padding: '4px 12px', borderRadius: '8px' }}>
                     {currentContext.domain.title}
                   </span>
                   <span>/</span>
@@ -1137,7 +1351,7 @@ export default function SchoolExcellenceDashboard({
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
-                  <h2 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--color-primary-dark)' }}>
+                  <h2 style={{ margin: 0, fontSize: '1.25rem', color: activeDomainTheme.primary }}>
                     {selectedIndicator.title}
                   </h2>
 

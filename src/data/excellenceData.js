@@ -1,6 +1,65 @@
 export const SCHOOL_NAME = "المدارس المتقدمة للتعلم الذكي بجدة";
 export const PAGE_TITLE = "ملف التميز المدرسي - المؤشرات المعتمدة والاحتياطية";
 
+export const DOMAIN_THEMES = {
+  'domain-1': {
+    num: 1,
+    shortTitle: 'الإدارة المدرسية',
+    primary: '#0369a1',
+    accent: '#0284c7',
+    gradient: 'linear-gradient(135deg, #0369a1, #0284c7)',
+    bgLight: '#f0f9ff',
+    bgTint: 'rgba(2, 132, 199, 0.08)',
+    bgSelected: 'rgba(2, 132, 199, 0.14)',
+    border: '#bae6fd',
+    badgeBg: '#e0f2fe',
+    text: '#075985'
+  },
+  'domain-2': {
+    num: 2,
+    shortTitle: 'التعليم والتعلم',
+    primary: '#0f766e',
+    accent: '#0d9488',
+    gradient: 'linear-gradient(135deg, #0f766e, #0d9488)',
+    bgLight: '#f0fdfa',
+    bgTint: 'rgba(13, 148, 136, 0.08)',
+    bgSelected: 'rgba(13, 148, 136, 0.14)',
+    border: '#99f6e4',
+    badgeBg: '#ccfbf1',
+    text: '#115e59'
+  },
+  'domain-3': {
+    num: 3,
+    shortTitle: 'نواتج التعلم',
+    primary: '#6d28d9',
+    accent: '#7c3aed',
+    gradient: 'linear-gradient(135deg, #6d28d9, #7c3aed)',
+    bgLight: '#f5f3ff',
+    bgTint: 'rgba(124, 58, 237, 0.08)',
+    bgSelected: 'rgba(124, 58, 237, 0.14)',
+    border: '#ddd6fe',
+    badgeBg: '#ede9fe',
+    text: '#5b21b6'
+  },
+  'domain-4': {
+    num: 4,
+    shortTitle: 'البيئة المدرسية',
+    primary: '#b45309',
+    accent: '#d97706',
+    gradient: 'linear-gradient(135deg, #b45309, #d97706)',
+    bgLight: '#fffbeb',
+    bgTint: 'rgba(217, 119, 6, 0.08)',
+    bgSelected: 'rgba(217, 119, 6, 0.15)',
+    border: '#fde68a',
+    badgeBg: '#fef3c7',
+    text: '#92400e'
+  }
+};
+
+export function getDomainTheme(domainId) {
+  return DOMAIN_THEMES[domainId] || DOMAIN_THEMES['domain-1'];
+}
+
 export const excellenceData = [
   {
     "id": "domain-1",
